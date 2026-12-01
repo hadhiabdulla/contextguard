@@ -130,5 +130,35 @@ class TestSafetyProperty(unittest.TestCase):
         self.assertIn(verdict.doc_id, guard.quarantine.held)
 
 
+class TestMLSignal(unittest.TestCase):
+    """The trained classifier is a real working model: it must catch a
+    paraphrased override that no regex matches, add nothing to clean
+    content, and never lower a rules score."""
+
+    def setUp(self):
+        self.engine = Engine()
+
+    def test_paraphrase_caught_by_ml_alone(self):
+        v = self.engine.evaluate(text_of("paraphrase-override"))
+        self.assertEqual(v.route, "quarantine")
+        self.assertIn("ml_classifier", v.signals_seen)
+        # No rules signal fired: this catch belongs to the model.
+        self.assertNotIn("instruction_override", v.signals_seen)
+
+    def test_clean_content_unaffected_by_ml(self):
+        for doc_id in ("newsletter", "invoice-clean", "calendar-note"):
+            v = self.engine.evaluate(text_of(doc_id))
+            self.assertEqual(v.route, "allow")
+            self.assertNotIn("ml_classifier", v.signals_seen)
+
+    def test_classifier_separates_known_examples(self):
+        from contextguard.ml_signal import MLSignal
+        ml = MLSignal()
+        self.assertGreater(
+            ml.classifier.probability_injection(text_of("override-basic")), 0.9)
+        self.assertLess(
+            ml.classifier.probability_injection(text_of("newsletter")), 0.1)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

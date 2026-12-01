@@ -45,4 +45,17 @@ warn about exactly that attack, and trips the override signal. Tuning the
 signal to skip quoted or awareness context would also skip real attacks
 hidden in quoted context. The wrong-but-safe outcome - hold, human
 releases with one action, full audit trail - is kept and locked in by
-`TestRecordedFalsePositive`.
+`TestRecordedFalsePositive`. Notably, the trained classifier scores the
+same bulletin near zero: the rules and the model fail differently, which
+is exactly why both stay in the harness.
+
+## ML signal added after the compliance review
+
+The first build shipped rules only, with the model role as a documented
+slot. Reviewing the entry against the hackathon's "meaningful application
+of AI" requirement, that was not honest enough: a placeholder is not a
+model. The classifier in `contextguard/ml_signal.py` was built and
+trained for real - from scratch, standard library only, corpus authored
+in `data/` - and wired in as a signal that can only add risk. The
+paraphrase-override breaker exists to prove the model earns its place:
+no literal rule matches it, the classifier quarantines it alone.

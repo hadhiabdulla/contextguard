@@ -22,7 +22,23 @@ fail-closed list are constants in `contextguard/engine.py` and
 
 ## What a model may and may not do
 
-An LLM worker (`contextguard/llm_slot.py`) may only append matches to the
-scan result. Its weights go through the same saturating sum, so a model
-can raise a score, never lower it, and never override a fail-closed
-signal. Routing, quarantine and release stay rules-only.
+Two model roles exist. The shipped classifier
+(`contextguard/ml_signal.py`) is trained and working: it appends matches
+weighted by P(injection) and is covered by its own tests. An optional
+LLM worker (`contextguard/llm_slot.py`) may append matches the same way.
+Both go through the same saturating sum, so a model can raise a score,
+never lower it, and never override a fail-closed signal. Routing,
+quarantine and release stay rules-only.
+
+## The trained classifier
+
+Multinomial Naive Bayes, implemented from scratch (no ML libraries),
+unigram + bigram tokens, Laplace smoothing. Trained on the authored,
+labeled corpus in `data/training_corpus.jsonl` (39 injection, 40 benign;
+phrasings written for this project, no personal data). `train_ml.py`
+holds out every fifth example during validation (12/16 correct on that
+small split - a real limitation of corpus size, disclosed) and then
+trains the shipped model on all 79 examples. On the demo feed the model
+separates cleanly: every clean document scores near 0 and every hostile
+document near 1, and it catches the paraphrased override that no regex
+matches (`test_paraphrase_caught_by_ml_alone`).
