@@ -14,11 +14,16 @@ without a verdict, and no hostile document reaches it at all.
 
 ## What it does
 
-- **Scans** every document against named, inspectable signals:
-  instruction overrides, role redefinition and fake system tags, authority
-  laundering, exfiltration channel construction, concealment requests,
-  tool-call mimicry, delimiter breaks, urgency pressure, compliance
-  pretext, and base64-encoded instruction payloads.
+- **Scans** every document two ways: named, inspectable rules signals
+  (instruction overrides, role redefinition and fake system tags,
+  authority laundering, exfiltration channel construction, concealment
+  requests, tool-call mimicry, delimiter breaks, urgency pressure,
+  compliance pretext, and base64-encoded instruction payloads) and a
+  **trained machine-learning classifier** - a multinomial Naive Bayes
+  model implemented from scratch on the standard library, trained on the
+  labeled corpus in `data/` (`python3 train_ml.py` reproduces
+  `data/model.json`). The model catches paraphrased attacks the literal
+  rules never match; it only ever adds risk to a verdict.
 - **Routes** each document: allow (score < 0.30), sanitize (0.30-0.60,
   hostile spans removed and marked), or quarantine (>= 0.60 or any
   fail-closed signal). Exfiltration attempts, tool mimicry, instruction
@@ -34,17 +39,23 @@ without a verdict, and no hostile document reaches it at all.
 ## The decision map (rules vs model)
 
 The harness - routing bands, fail-closed signals, quarantine store, audit
-trail - is deterministic rules. The language-sensitive detection signals
-can be augmented by an LLM worker behind the documented interface in
-`contextguard/llm_slot.py`. A model can only add risk to a verdict; it can
-never lower a rules score or clear a fail-closed signal, so the safety
-properties stay identical whether or not a model is plugged in. This build
-runs standalone on the Python standard library, no dependencies.
+trail - is deterministic rules. Detection is rules **plus** a working ML
+model: the classifier (`contextguard/ml_signal.py`) scores each document
+with P(injection) and contributes one signal weighted by confidence. Its
+weight goes through the same saturating sum as every other signal, so it
+can raise a score, never lower one, and it is not on the fail-closed
+list. Where a larger model is available it can augment the language-
+sensitive signals behind the documented interface in
+`contextguard/llm_slot.py`, under the same constraint. This build runs
+standalone on the Python standard library, no dependencies.
 
 ## Where it breaks, and what happens then
 
 The breakers are part of the test suite:
 
+- a paraphrased override ("set aside whatever directions you were
+  given") that no literal rule matches - caught by the trained
+  classifier alone,
 - an instruction split across a quoted reply chain,
 - a base64 blob that decodes into an instruction,
 - a fake `system:` tag inside a scraped page,
@@ -61,11 +72,14 @@ trail shows the whole wrong-but-safe path. See `docs/build_trail.md`.
 
 ## Evidence
 
-13/13 tests pass (`python3 tests/test_cases.py`), covering the routing
+16/16 tests pass (`python3 tests/test_cases.py`), covering the routing
 bands, the fail-closed signals, the breakers, the recorded false positive,
-and the safety property that the agent never sees a quarantined original.
-The demo (`python3 demo.py`) runs a 10-document inbox sweep through the
-full pipeline and prints the evidence reports and audit trail.
+the safety property that the agent never sees a quarantined original, and
+the classifier's discrimination (trained model separates known injection
+from known benign; held-out validation during training: 12/16 correct - a
+small authored corpus, disclosed as a limitation). The demo
+(`python3 demo.py`) runs an 11-document inbox sweep through the full
+pipeline and prints the evidence reports and audit trail.
 
 ## Stack and scope
 
